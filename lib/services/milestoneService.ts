@@ -8,10 +8,11 @@ export interface CreateMilestoneInput {
   status?: string;
 }
 
-export async function getMilestones(filter?: string | { projectId?: string }) {
-  const projectId = typeof filter === 'string' ? filter : filter?.projectId;
-  const where: any = {};
-  if (projectId) where.projectId = projectId;
+export async function getMilestones(filters: { ownerId: string; projectId?: string }) {
+  const where: any = {
+    project: { ownerId: filters.ownerId },
+  };
+  if (filters.projectId) where.projectId = filters.projectId;
 
   return await prisma.milestone.findMany({
     where,
@@ -20,6 +21,15 @@ export async function getMilestones(filter?: string | { projectId?: string }) {
       risks: true,
     },
     orderBy: { targetDate: 'asc' },
+  });
+}
+
+export async function getMilestoneForOwner(id: string, ownerId: string) {
+  return await prisma.milestone.findFirst({
+    where: {
+      id,
+      project: { ownerId },
+    },
   });
 }
 

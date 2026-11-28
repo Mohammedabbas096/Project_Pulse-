@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getRisks, createRisk } from '@/lib/services/riskService';
 import { getProjectById } from '@/lib/services/projectService';
 import { getAuthUser } from '@/lib/auth';
+import { isValidId, safeErrorResponse, sanitizeString } from '@/lib/validation';
 
 export async function GET(req: NextRequest) {
   try {
@@ -16,10 +17,10 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get('status') || undefined;
     const minSeverity = searchParams.get('minSeverity') ? Number(searchParams.get('minSeverity')) : undefined;
 
-    const risks = await getRisks({ projectId, category, status, minSeverity });
+    const risks = await getRisks({ ownerId: user.id, projectId, category, status, minSeverity });
     return NextResponse.json(risks);
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Failed to fetch risks' }, { status: 500 });
+  } catch (err) {
+    return safeErrorResponse(err, 'GET_RISKS');
   }
 }
 
@@ -31,37 +32,40 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    if (!body.title || !body.projectId || !body.category || body.probability === undefined || body.impact === undefined) {
-      return NextResponse.json({ error: 'Risk title, projectId, category, probability, and impact are required' }, { status: 400 });
+    const title = sanitizeString(body.title, 'Risk title', { required: true, maxLength: 200 })!;
+    const category = sanitizeString(body.category, 'Risk category', { required: true, maxLength: 40 })!;
+    if (!isValidId(body.projectId) || body.probability === undefined || body.impact === undefined) {
+      return NextResponse.json({ error: 'Valid projectId, category, probability, and impact are required' }, { status: 400 });
     }
 
-    const project = await getProjectById(body.projectId);
+    const project = await getProjectById(body.projectId, user.id);
     if (!project) {
       return NextResponse.json({ error: 'Target project not found' }, { status: 404 });
     }
 
-    // Server-side Authorization Check
-    if (project.ownerId && user.id && project.ownerId !== user.id && !user.isDevUser) {
-      return NextResponse.json({ error: 'Forbidden: You are not authorized to log risks for this project.' }, { status: 403 });
-    }
+    const description = sanitizeString(body.description, 'Description', { maxLength: 2000 }) || '';
+    const owner = sanitizeString(body.owner, 'Owner', { maxLength: 120 }) || user.name;
+    const status = sanitizeString(body.status, 'Status', { maxLength: 40 }) || 'Open';
+    const mitigationStrategy = sanitizeString(body.mitigationStrategy, 'Mitigation strategy', { maxLength: 2000 }) || '';
+    const contingencyPlan = sanitizeString(body.contingencyPlan, 'Contingency plan', { maxLength: 2000 }) || '';
 
     const newRisk = await createRisk({
       projectId: body.projectId,
-      title: body.title.trim(),
-      description: body.description || '',
-      category: body.category,
+      title,
+      description,
+      category,
       probability: body.probability,
       impact: body.impact,
-      owner: body.owner || user.name,
-      status: body.status || 'Open',
-      mitigationStrategy: body.mitigationStrategy || '',
-      contingencyPlan: body.contingencyPlan || '',
-      taskId: body.taskId || undefined,
-      milestoneId: body.milestoneId || undefined,
+      owner,
+      status,
+      mitigationStrategy,
+      contingencyPlan,
+      taskId: isValidId(body.taskId) ? body.taskId : undefined,
+      milestoneId: isValidId(body.milestoneId) ? body.milestoneId : undefined,
     });
 
     return NextResponse.json(newRisk, { status: 201 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Failed to create risk record' }, { status: 500 });
+  } catch (err) {
+    return safeErrorResponse(err, 'POST_RISK');
   }
 }

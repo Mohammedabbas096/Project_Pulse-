@@ -34,8 +34,9 @@ export interface ProjectReportSummary {
   };
 }
 
-export async function generateProjectReport(): Promise<ProjectReportSummary> {
+export async function generateProjectReport(ownerId: string): Promise<ProjectReportSummary> {
   const projects = await prisma.project.findMany({
+    where: { ownerId },
     include: {
       tasks: true,
       milestones: true,

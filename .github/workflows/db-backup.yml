@@ -1,0 +1,47 @@
+name: Daily Neon PostgreSQL Backup
+
+on:
+  schedule:
+    # Runs daily at 03:00 UTC
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Export PostgreSQL Snapshot
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify DATABASE_URL_UNPOOLED secret is configured
+        run: |
+          if [ -z "${{ secrets.DATABASE_URL_UNPOOLED }}" ]; then
+            echo "DATABASE_URL_UNPOOLED secret is not set. Skipping backup."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Create pg_dump custom-format backup
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+        run: |
+          BACKUP_FILE="projectpulse-backup-$(date -u +%Y%m%d-%H%M%S).dump"
+          pg_dump "$DATABASE_URL_UNPOOLED" \
+            --format=custom \
+            --no-owner \
+            --no-privileges \
+            --file="$BACKUP_FILE"
+          echo "BACKUP_FILE=$BACKUP_FILE" >> $GITHUB_ENV
+
+      - name: Upload private backup artifact (14-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BACKUP_FILE }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 14

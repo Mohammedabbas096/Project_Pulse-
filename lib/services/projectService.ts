@@ -10,10 +10,11 @@ export interface CreateProjectInput {
   ownerId?: string;
 }
 
-export async function getProjects(filter?: { status?: string; ownerId?: string }) {
-  const where: any = {};
-  if (filter?.status) where.status = filter.status;
-  if (filter?.ownerId) where.ownerId = filter.ownerId;
+export async function getProjects(filter: { status?: string; ownerId: string }) {
+  const where: any = {
+    ownerId: filter.ownerId,
+  };
+  if (filter.status) where.status = filter.status;
 
   return await prisma.project.findMany({
     where,
@@ -33,9 +34,9 @@ export async function getProjects(filter?: { status?: string; ownerId?: string }
   });
 }
 
-export async function getProjectById(id: string) {
-  return await prisma.project.findUnique({
-    where: { id },
+export async function getProjectById(id: string, ownerId?: string) {
+  return await prisma.project.findFirst({
+    where: ownerId ? { id, ownerId } : { id },
     include: {
       tasks: { orderBy: { dueDate: 'asc' } },
       milestones: { orderBy: { targetDate: 'asc' } },
@@ -45,9 +46,9 @@ export async function getProjectById(id: string) {
   });
 }
 
-export async function getProjectHealthDashboard(projectId: string) {
-  const project = await prisma.project.findUnique({
-    where: { id: projectId },
+export async function getProjectHealthDashboard(projectId: string, ownerId?: string) {
+  const project = await prisma.project.findFirst({
+    where: ownerId ? { id: projectId, ownerId } : { id: projectId },
     include: {
       tasks: true,
       milestones: true,

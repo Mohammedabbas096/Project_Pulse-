@@ -16,17 +16,20 @@ export interface CreateRiskInput {
   contingencyPlan?: string;
 }
 
-export async function getRisks(filters?: {
+export async function getRisks(filters: {
+  ownerId: string;
   projectId?: string;
   category?: string;
   status?: string;
   minSeverity?: number;
 }) {
-  const where: any = {};
-  if (filters?.projectId) where.projectId = filters.projectId;
-  if (filters?.category && filters.category !== 'All') where.category = filters.category;
-  if (filters?.status) where.status = filters.status;
-  if (filters?.minSeverity) where.severityScore = { gte: filters.minSeverity };
+  const where: any = {
+    project: { ownerId: filters.ownerId },
+  };
+  if (filters.projectId) where.projectId = filters.projectId;
+  if (filters.category && filters.category !== 'All') where.category = filters.category;
+  if (filters.status) where.status = filters.status;
+  if (filters.minSeverity) where.severityScore = { gte: filters.minSeverity };
 
   return await prisma.risk.findMany({
     where,
@@ -39,9 +42,9 @@ export async function getRisks(filters?: {
   });
 }
 
-export async function getRiskById(id: string) {
-  return await prisma.risk.findUnique({
-    where: { id },
+export async function getRiskById(id: string, ownerId?: string) {
+  return await prisma.risk.findFirst({
+    where: ownerId ? { id, project: { ownerId } } : { id },
     include: {
       project: true,
       task: true,

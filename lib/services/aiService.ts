@@ -26,9 +26,9 @@ export interface AIAnalysisResult {
   summary: string;
 }
 
-export async function analyzeProjectRisks(projectId: string): Promise<AIAnalysisResult> {
-  const project = await prisma.project.findUnique({
-    where: { id: projectId },
+export async function analyzeProjectRisks(projectId: string, ownerId?: string): Promise<AIAnalysisResult> {
+  const project = await prisma.project.findFirst({
+    where: ownerId ? { id: projectId, ownerId } : { id: projectId },
     include: {
       tasks: true,
       milestones: true,
@@ -37,7 +37,7 @@ export async function analyzeProjectRisks(projectId: string): Promise<AIAnalysis
   });
 
   if (!project) {
-    throw new Error(`Project with ID ${projectId} not found`);
+    throw new Error('PROJECT_NOT_FOUND');
   }
 
   const apiKey = process.env.GEMINI_API_KEY;
@@ -82,6 +82,8 @@ CRITICAL INSTRUCTION: Output ONLY valid JSON adhering exactly to this structure:
         contents: promptContent,
         config: {
           responseMimeType: 'application/json',
+          maxOutputTokens: 2048,
+          temperature: 0.2,
         },
       });
 

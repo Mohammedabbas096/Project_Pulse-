@@ -10,11 +10,13 @@ export interface CreateTaskInput {
   dueDate?: string | Date;
 }
 
-export async function getTasks(filters?: { projectId?: string; status?: string; priority?: string }) {
-  const where: any = {};
-  if (filters?.projectId) where.projectId = filters.projectId;
-  if (filters?.status) where.status = filters.status;
-  if (filters?.priority) where.priority = filters.priority;
+export async function getTasks(filters: { ownerId: string; projectId?: string; status?: string; priority?: string }) {
+  const where: any = {
+    project: { ownerId: filters.ownerId },
+  };
+  if (filters.projectId) where.projectId = filters.projectId;
+  if (filters.status) where.status = filters.status;
+  if (filters.priority) where.priority = filters.priority;
 
   return await prisma.task.findMany({
     where,
@@ -23,6 +25,15 @@ export async function getTasks(filters?: { projectId?: string; status?: string; 
       risks: true,
     },
     orderBy: { dueDate: 'asc' },
+  });
+}
+
+export async function getTaskForOwner(id: string, ownerId: string) {
+  return await prisma.task.findFirst({
+    where: {
+      id,
+      project: { ownerId },
+    },
   });
 }
 

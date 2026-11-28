@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getProjectById, updateProject, deleteProject, getProjectHealthDashboard } from '@/lib/services/projectService';
 import { getAuthUser } from '@/lib/auth';
+import { isValidId, parseOptionalDate, safeErrorResponse, sanitizeString } from '@/lib/validation';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -10,16 +11,20 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const { id } = await params;
-    const project = await getProjectById(id);
+    if (!isValidId(id)) {
+      return NextResponse.json({ error: 'Invalid project ID' }, { status: 400 });
+    }
+
+    const project = await getProjectById(id, user.id);
     if (!project) {
       return NextResponse.json({ error: 'Project not found' }, { status: 404 });
     }
 
-    const health = await getProjectHealthDashboard(id);
+    const health = await getProjectHealthDashboard(id, user.id);
 
     return NextResponse.json({ ...project, health });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Failed to fetch project detail' }, { status: 500 });
+  } catch (err) {
+    return safeErrorResponse(err, 'GET_PROJECT_BY_ID');
   }
 }
 
@@ -31,29 +36,37 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const { id } = await params;
-    const existingProject = await getProjectById(id);
+    if (!isValidId(id)) {
+      return NextResponse.json({ error: 'Invalid project ID' }, { status: 400 });
+    }
+
+    const existingProject = await getProjectById(id, user.id);
     if (!existingProject) {
       return NextResponse.json({ error: 'Project not found' }, { status: 404 });
     }
 
-    // Server-side Authorization Check
-    if (existingProject.ownerId && user.id && existingProject.ownerId !== user.id && !user.isDevUser) {
-      return NextResponse.json({ error: 'Forbidden: You are not authorized to modify this project.' }, { status: 403 });
-    }
-
     const body = await req.json();
+    const name = sanitizeString(body.name, 'Project name', { maxLength: 160 });
+    const description = body.description !== undefined
+      ? (sanitizeString(body.description, 'Description', { maxLength: 2000 }) ?? '')
+      : undefined;
+    const status = sanitizeString(body.status, 'Status', { maxLength: 40 });
+    const owner = sanitizeString(body.owner, 'Owner', { maxLength: 120 });
+    const startDate = body.startDate !== undefined ? parseOptionalDate(body.startDate, 'Start date') : undefined;
+    const targetDate = body.targetDate !== undefined ? parseOptionalDate(body.targetDate, 'Target date') : undefined;
+
     const updated = await updateProject(id, {
-      ...(body.name && { name: body.name.trim() }),
-      ...(body.description !== undefined && { description: body.description }),
-      ...(body.status && { status: body.status }),
-      ...(body.startDate !== undefined && { startDate: body.startDate ? new Date(body.startDate) : undefined }),
-      ...(body.targetDate !== undefined && { targetDate: body.targetDate ? new Date(body.targetDate) : undefined }),
-      ...(body.owner && { owner: body.owner }),
+      ...(name && { name }),
+      ...(description !== undefined && { description }),
+      ...(status && { status }),
+      ...(startDate !== undefined && { startDate }),
+      ...(targetDate !== undefined && { targetDate }),
+      ...(owner && { owner }),
     });
 
     return NextResponse.json(updated);
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Failed to update project' }, { status: 500 });
+  } catch (err) {
+    return safeErrorResponse(err, 'PATCH_PROJECT');
   }
 }
 
@@ -65,19 +78,18 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     }
 
     const { id } = await params;
-    const existingProject = await getProjectById(id);
+    if (!isValidId(id)) {
+      return NextResponse.json({ error: 'Invalid project ID' }, { status: 400 });
+    }
+
+    const existingProject = await getProjectById(id, user.id);
     if (!existingProject) {
       return NextResponse.json({ error: 'Project not found' }, { status: 404 });
     }
 
-    // Server-side Authorization Check
-    if (existingProject.ownerId && user.id && existingProject.ownerId !== user.id && !user.isDevUser) {
-      return NextResponse.json({ error: 'Forbidden: You are not authorized to delete this project.' }, { status: 403 });
-    }
-
     await deleteProject(id);
     return NextResponse.json({ success: true, message: 'Project deleted' });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Failed to delete project' }, { status: 500 });
+  } catch (err) {
+    return safeErrorResponse(err, 'DELETE_PROJECT');
   }
 }

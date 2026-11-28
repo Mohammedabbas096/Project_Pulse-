@@ -1,6 +1,19 @@
 import { calculateSeverityScore, calculateRiskSeverity } from '../lib/services/riskCalculation';
 import { getCurrentUser } from '../lib/auth';
 import { analyzeProjectRisks } from '../lib/services/aiService';
+import {
+  getProjects,
+  getProjectById,
+  createProject,
+  updateProject,
+  deleteProject,
+} from '../lib/services/projectService';
+import { getTasks, getTaskForOwner, createTask } from '../lib/services/taskService';
+import { getMilestones, getMilestoneForOwner, createMilestone } from '../lib/services/milestoneService';
+import { getRisks, getRiskById, createRisk } from '../lib/services/riskService';
+import { generateProjectReport } from '../lib/services/reportService';
+import { checkAIRateLimit, resetRateLimitsForTest } from '../lib/rateLimit';
+import { parseOptionalDate, sanitizeString, ValidationError } from '../lib/validation';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
@@ -45,7 +58,6 @@ async function runAllTests() {
   // ----------------------------------------------------
   console.log('\n2. Security & Authentication Guard Tests:');
 
-  // Test Production Guard Simulation
   const originalEnv = process.env.NODE_ENV;
   (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
   delete process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
@@ -55,16 +67,14 @@ async function runAllTests() {
   const prodUser = await getCurrentUser();
   assert(prodUser === null, 'In production without Clerk keys, auth returns null (Bypass Prevention Verified)');
 
-  // Restore Dev Env
   (process.env as Record<string, string | undefined>).NODE_ENV = 'development';
   const devUser = await getCurrentUser();
   assert(devUser !== null && devUser.isDevUser === true, 'In development mode, dev fallback user is returned with isDevUser flag');
 
-  // Restore Original Env
   (process.env as Record<string, string | undefined>).NODE_ENV = originalEnv;
 
   // ----------------------------------------------------
-  // TEST SUITE 3: Google Gemini API & Heuristic AI Engine Tests
+  // TEST SUITE 3: Google Gemini API & Heuristic Fallback Tests
   // ----------------------------------------------------
   console.log('\n3. Google Gemini API & Heuristic Fallback Tests:');
 
@@ -90,78 +100,133 @@ async function runAllTests() {
   }
 
   // ----------------------------------------------------
-  // TEST SUITE 4: Database Persistence & CRUD Verification
+  // TEST SUITE 4: Multi-Tenant Data Isolation & CRUD Tests
   // ----------------------------------------------------
-  console.log('\n4. Database CRUD Operations & Tagged Demo Isolation:');
+  console.log('\n4. Multi-Tenant Data Isolation & CRUD Tests:');
 
-  // Create test project
-  const testProject = await prisma.project.create({
-    data: {
-      name: 'QA Test Verification Suite Project',
-      description: 'Automated test suite execution sandbox',
-      status: 'Active',
-      owner: 'QA Test Runner',
-      ownerId: 'qa_user_test_id',
-      isDemoData: false,
-    },
+  const userA = 'qa_test_user_alpha';
+  const userB = 'qa_test_user_beta';
+
+  // Record initial production project count to verify preservation
+  const initialCount = await prisma.project.count();
+
+  const projA = await createProject({
+    name: 'User A Private Project',
+    description: 'Isolated workspace A',
+    status: 'Active',
+    owner: 'User A',
+    ownerId: userA,
   });
-  assert(Boolean(testProject.id), 'Project created in database');
 
-  // Create test task
-  const testTask = await prisma.task.create({
-    data: {
-      projectId: testProject.id,
-      title: 'QA Automated Task',
-      description: 'Test task',
-      status: 'To Do',
-      priority: 'High',
-      assignee: 'QA Runner',
-      dueDate: new Date('2026-12-01'),
-      isDemoData: false,
-    },
+  const projB = await createProject({
+    name: 'User B Private Project',
+    description: 'Isolated workspace B',
+    status: 'Active',
+    owner: 'User B',
+    ownerId: userB,
   });
-  assert(Boolean(testTask.id), 'Task created linked to project');
 
-  // Create test milestone
-  const testMilestone = await prisma.milestone.create({
-    data: {
-      projectId: testProject.id,
-      title: 'QA Milestone Gate',
-      description: 'Test release milestone',
-      targetDate: new Date('2026-12-15'),
-      status: 'Upcoming',
-      isDemoData: false,
-    },
+  const taskB = await createTask({
+    projectId: projB.id,
+    title: 'User B Secret Task',
+    status: 'To Do',
+    priority: 'High',
   });
-  assert(Boolean(testMilestone.id), 'Milestone created linked to project');
 
-  // Create test risk
-  const scoring = calculateSeverityScore('Technical', 4, 5);
-  const testRisk = await prisma.risk.create({
-    data: {
-      projectId: testProject.id,
-      taskId: testTask.id,
-      milestoneId: testMilestone.id,
-      title: 'QA Technical Debt Vulnerability',
-      description: 'Test risk record',
-      category: 'Technical',
-      probability: '4',
-      impact: '5',
-      severityScore: scoring.score,
-      severityTier: scoring.tier,
-      owner: 'QA Auditor',
-      status: 'Open',
-      mitigationStrategy: 'Refactor core modules',
-      contingencyPlan: 'Rollback patch',
-      isDemoData: false,
-    },
+  const milestoneB = await createMilestone({
+    projectId: projB.id,
+    title: 'User B Milestone',
+    targetDate: new Date('2026-12-20'),
   });
-  assert(testRisk.severityScore === scoring.score, 'Risk created with server-calculated severity score');
 
-  // Cleanup test record
-  await prisma.project.delete({ where: { id: testProject.id } });
-  const checkDeleted = await prisma.project.findUnique({ where: { id: testProject.id } });
-  assert(checkDeleted === null, 'Cascade deletion verified for project and child entities');
+  const riskB = await createRisk({
+    projectId: projB.id,
+    taskId: taskB.id,
+    milestoneId: milestoneB.id,
+    title: 'User B Confidential Risk',
+    category: 'Security',
+    probability: 4,
+    impact: 5,
+  });
+
+  // User A reads list & single records
+  const userAProjects = await getProjects({ ownerId: userA });
+  assert(
+    userAProjects.some((p) => p.id === projA.id) && !userAProjects.some((p) => p.id === projB.id),
+    'User A project list excludes User B projects'
+  );
+  assert((await getProjectById(projB.id, userA)) === null, 'User A cannot read or mutate User B project by ID');
+
+  // User A cannot access User B tasks, milestones, or risks
+  const userATasks = await getTasks({ ownerId: userA });
+  assert(!userATasks.some((t) => t.id === taskB.id), 'User A task list excludes User B tasks');
+  assert((await getTaskForOwner(taskB.id, userA)) === null, 'User A cannot access/modify User B task by ID');
+
+  const userAMilestones = await getMilestones({ ownerId: userA });
+  assert(!userAMilestones.some((m) => m.id === milestoneB.id), 'User A milestone list excludes User B milestones');
+  assert((await getMilestoneForOwner(milestoneB.id, userA)) === null, 'User A cannot access/modify User B milestone by ID');
+
+  const userARisks = await getRisks({ ownerId: userA });
+  assert(!userARisks.some((r) => r.id === riskB.id), 'User A risk list excludes User B risks');
+  assert((await getRiskById(riskB.id, userA)) === null, 'User A cannot access/modify User B risk by ID');
+
+  // Reports only contain User A records
+  const reportA = await generateProjectReport(userA);
+  assert(
+    reportA.projects.every((p) => p.id === projA.id) && !reportA.projects.some((p) => p.id === projB.id),
+    'Reports only include the authenticated user projects'
+  );
+
+  // AI analysis rejects another user's project
+  let aiBlocked = false;
+  try {
+    await analyzeProjectRisks(projB.id, userA);
+  } catch (err: any) {
+    aiBlocked = err?.message === 'PROJECT_NOT_FOUND';
+  }
+  assert(aiBlocked, 'AI analysis rejects requests for another user project without leaking existence');
+
+  // Normal CRUD update & cascade delete on own project
+  const updatedA = await updateProject(projA.id, { name: 'User A Updated Project' });
+  assert(updatedA.name === 'User A Updated Project', 'User A can update own project');
+
+  await deleteProject(projA.id);
+  await deleteProject(projB.id);
+  const finalCount = await prisma.project.count();
+  assert(finalCount === initialCount, 'Cascade deletion cleaned test records and preserved existing production records');
+
+  // ----------------------------------------------------
+  // TEST SUITE 5: Rate Limiting & Input Validation Tests
+  // ----------------------------------------------------
+  console.log('\n5. AI Rate Limiting & Input Validation Tests:');
+
+  resetRateLimitsForTest();
+  const baseTime = 1_700_000_000_000;
+  for (let i = 0; i < 5; i++) {
+    const res = checkAIRateLimit(userA, baseTime + i * 1000);
+    assert(res.allowed === true, `AI rate limit allows request ${i + 1}/5 within 1 minute`);
+  }
+  const blocked6th = checkAIRateLimit(userA, baseTime + 5000);
+  assert(blocked6th.allowed === false && (blocked6th.retryAfterSeconds || 0) > 0, 'AI rate limit blocks 6th request/min (HTTP 429)');
+
+  const otherUserAllowed = checkAIRateLimit(userB, baseTime + 5000);
+  assert(otherUserAllowed.allowed === true, 'AI rate limit is isolated per user');
+
+  let invalidDateRejected = false;
+  try {
+    parseOptionalDate('not-a-real-date', 'Target date');
+  } catch (err) {
+    invalidDateRejected = err instanceof ValidationError;
+  }
+  assert(invalidDateRejected, 'Input validation rejects malformed date strings');
+
+  let emptyStringRejected = false;
+  try {
+    sanitizeString('   ', 'Project name', { required: true });
+  } catch (err) {
+    emptyStringRejected = err instanceof ValidationError;
+  }
+  assert(emptyStringRejected, 'Input validation rejects whitespace-only required strings');
 
   // ----------------------------------------------------
   // TEST SUMMARY

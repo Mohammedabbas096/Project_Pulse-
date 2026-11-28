@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getTasks, createTask } from '@/lib/services/taskService';
 import { getProjectById } from '@/lib/services/projectService';
 import { getAuthUser } from '@/lib/auth';
+import { isValidId, parseOptionalDate, safeErrorResponse, sanitizeString } from '@/lib/validation';
 
 export async function GET(req: NextRequest) {
   try {
@@ -15,10 +16,10 @@ export async function GET(req: NextRequest) {
     const status = searchParams.get('status') || undefined;
     const priority = searchParams.get('priority') || undefined;
 
-    const tasks = await getTasks({ projectId, status, priority });
+    const tasks = await getTasks({ ownerId: user.id, projectId, status, priority });
     return NextResponse.json(tasks);
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Failed to fetch tasks' }, { status: 500 });
+  } catch (err) {
+    return safeErrorResponse(err, 'GET_TASKS');
   }
 }
 
@@ -30,32 +31,34 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    if (!body.title || !body.projectId) {
-      return NextResponse.json({ error: 'Task title and projectId are required' }, { status: 400 });
+    const title = sanitizeString(body.title, 'Task title', { required: true, maxLength: 200 })!;
+    if (!isValidId(body.projectId)) {
+      return NextResponse.json({ error: 'Valid projectId is required' }, { status: 400 });
     }
 
-    const project = await getProjectById(body.projectId);
+    const project = await getProjectById(body.projectId, user.id);
     if (!project) {
       return NextResponse.json({ error: 'Target project not found' }, { status: 404 });
     }
 
-    // Server-side Authorization Check
-    if (project.ownerId && user.id && project.ownerId !== user.id && !user.isDevUser) {
-      return NextResponse.json({ error: 'Forbidden: You are not authorized to add tasks to this project.' }, { status: 403 });
-    }
+    const description = sanitizeString(body.description, 'Description', { maxLength: 2000 }) || '';
+    const status = sanitizeString(body.status, 'Status', { maxLength: 40 }) || 'To Do';
+    const priority = sanitizeString(body.priority, 'Priority', { maxLength: 40 }) || 'Medium';
+    const assignee = sanitizeString(body.assignee, 'Assignee', { maxLength: 120 }) || user.name;
+    const dueDate = parseOptionalDate(body.dueDate, 'Due date');
 
     const newTask = await createTask({
       projectId: body.projectId,
-      title: body.title.trim(),
-      description: body.description || '',
-      status: body.status || 'To Do',
-      priority: body.priority || 'Medium',
-      assignee: body.assignee || user.name,
-      dueDate: body.dueDate ? new Date(body.dueDate) : undefined,
+      title,
+      description,
+      status,
+      priority,
+      assignee,
+      dueDate,
     });
 
     return NextResponse.json(newTask, { status: 201 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Failed to create task' }, { status: 500 });
+  } catch (err) {
+    return safeErrorResponse(err, 'POST_TASK');
   }
 }
