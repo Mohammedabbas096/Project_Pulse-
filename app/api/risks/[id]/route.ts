@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getRiskById, updateRisk, deleteRisk } from '@/lib/services/riskService';
+import { getTaskForOwner } from '@/lib/services/taskService';
+import { getMilestoneForOwner } from '@/lib/services/milestoneService';
 import { getAuthUser } from '@/lib/auth';
 import { isValidId, safeErrorResponse, sanitizeString } from '@/lib/validation';
 
@@ -58,6 +60,24 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       ? (sanitizeString(body.contingencyPlan, 'Contingency plan', { maxLength: 2000 }) ?? '')
       : undefined;
 
+    let verifiedTaskId: string | undefined;
+    if (body.taskId !== undefined && isValidId(body.taskId)) {
+      const ownedTask = await getTaskForOwner(body.taskId, user.id);
+      if (!ownedTask) {
+        return NextResponse.json({ error: 'Target task not found' }, { status: 404 });
+      }
+      verifiedTaskId = ownedTask.id;
+    }
+
+    let verifiedMilestoneId: string | undefined;
+    if (body.milestoneId !== undefined && isValidId(body.milestoneId)) {
+      const ownedMilestone = await getMilestoneForOwner(body.milestoneId, user.id);
+      if (!ownedMilestone) {
+        return NextResponse.json({ error: 'Target milestone not found' }, { status: 404 });
+      }
+      verifiedMilestoneId = ownedMilestone.id;
+    }
+
     const updated = await updateRisk(id, {
       ...(title && { title }),
       ...(description !== undefined && { description }),
@@ -68,8 +88,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       ...(status && { status }),
       ...(mitigationStrategy !== undefined && { mitigationStrategy }),
       ...(contingencyPlan !== undefined && { contingencyPlan }),
-      ...(body.taskId !== undefined && { taskId: isValidId(body.taskId) ? body.taskId : undefined }),
-      ...(body.milestoneId !== undefined && { milestoneId: isValidId(body.milestoneId) ? body.milestoneId : undefined }),
+      ...(body.taskId !== undefined && { taskId: verifiedTaskId }),
+      ...(body.milestoneId !== undefined && { milestoneId: verifiedMilestoneId }),
     });
 
     return NextResponse.json(updated);
