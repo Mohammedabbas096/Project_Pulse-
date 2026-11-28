@@ -54,7 +54,7 @@ export function AppHeader({ title, subtitle, onActionClick, actionLabel, actionI
         {/* User Session Profile Badge */}
         <div className="flex items-center gap-2.5 pl-3 border-l border-slate-800">
           {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
-            <UserButton afterSignOutUrl="/" />
+            <UserButton />
           ) : (
             <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-semibold text-slate-200">
               {activeUser.charAt(0)}

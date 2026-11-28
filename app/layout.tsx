@@ -38,7 +38,7 @@ export default function RootLayout({
 }>) {
   const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
 
-  const content = (
+  return (
     <html lang="en" className={`dark ${inter.variable} ${plusJakartaSans.variable}`}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -49,14 +49,12 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-surface font-body-md text-body-md text-on-surface antialiased selection:bg-secondary/30 selection:text-secondary">
-        {children}
+        {publishableKey ? (
+          <ClerkProvider publishableKey={publishableKey}>{children}</ClerkProvider>
+        ) : (
+          children
+        )}
       </body>
     </html>
   );
-
-  if (publishableKey) {
-    return <ClerkProvider publishableKey={publishableKey}>{content}</ClerkProvider>;
-  }
-
-  return content;
 }

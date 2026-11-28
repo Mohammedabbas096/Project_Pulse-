@@ -2,14 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getRiskById, updateRisk, deleteRisk } from '@/lib/services/riskService';
 import { getAuthUser } from '@/lib/auth';
 
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await getAuthUser();
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const risk = await getRiskById(params.id);
+    const { id } = await params;
+    const risk = await getRiskById(id);
     if (!risk) {
       return NextResponse.json({ error: 'Risk record not found' }, { status: 404 });
     }
@@ -20,15 +21,16 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   }
 }
 
-export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await getAuthUser();
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const { id } = await params;
     const body = await req.json();
-    const updated = await updateRisk(params.id, {
+    const updated = await updateRisk(id, {
       ...(body.title && { title: body.title.trim() }),
       ...(body.description !== undefined && { description: body.description }),
       ...(body.category && { category: body.category }),
@@ -48,14 +50,15 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 }
 
-export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await getAuthUser();
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    await deleteRisk(params.id);
+    const { id } = await params;
+    await deleteRisk(id);
     return NextResponse.json({ success: true, message: 'Risk record deleted' });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Failed to delete risk record' }, { status: 500 });
