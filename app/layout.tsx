@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
+import { ClerkProvider } from '@clerk/nextjs';
 import './globals.css';
 
 const inter = Inter({
@@ -15,7 +16,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: 'ProjectPulse — AI Project Risk Manager | CPSC 8820 Phase 1',
+  title: 'ProjectPulse — AI Project Risk Manager | CPSC 8820',
   description:
     'ProjectPulse is an AI-assisted software project risk management platform developed for CPSC 8820 - Planning and Management of Software Projects at Governors State University.',
   authors: [{ name: 'ProjectPulse Team' }],
@@ -35,7 +36,9 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return (
+  const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+
+  const content = (
     <html lang="en" className={`dark ${inter.variable} ${plusJakartaSans.variable}`}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -50,4 +53,10 @@ export default function RootLayout({
       </body>
     </html>
   );
+
+  if (publishableKey) {
+    return <ClerkProvider publishableKey={publishableKey}>{content}</ClerkProvider>;
+  }
+
+  return content;
 }

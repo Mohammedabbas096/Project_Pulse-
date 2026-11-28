@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { Logo } from '@/components/ui/Logo';
 import { NAVIGATION_ITEMS } from '@/data/navigation';
 import { MobileDrawer } from './MobileDrawer';
@@ -104,16 +105,12 @@ export const Header: React.FC = () => {
             >
               View Architecture
             </a>
-            <a
-              href="#overview"
-              onClick={(e) => {
-                e.preventDefault();
-                handleNavClick('#overview');
-              }}
+            <Link
+              href="/dashboard"
               className="hidden sm:inline-flex items-center justify-center px-space-md py-2 rounded-lg bg-gradient-to-r from-inverse-primary to-secondary text-surface-container-lowest font-label-md text-label-md font-semibold hover:opacity-95 shadow-[0_0_16px_rgba(76,215,246,0.3)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
             >
-              Explore Project
-            </a>
+              Launch Dashboard
+            </Link>
 
             {/* Academic Avatar Placeholder */}
             <div

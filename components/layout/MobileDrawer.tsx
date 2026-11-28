@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { NAVIGATION_ITEMS } from '@/data/navigation';
 
 interface MobileDrawerProps {
@@ -58,16 +59,13 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
         >
           View Architecture
         </a>
-        <a
-          href="#overview"
-          onClick={(e) => {
-            e.preventDefault();
-            onNavClick('#overview');
-          }}
+        <Link
+          href="/dashboard"
+          onClick={onClose}
           className="w-full flex items-center justify-center px-space-md py-2.5 rounded-lg bg-gradient-to-r from-inverse-primary to-secondary text-surface-container-lowest font-label-md text-label-md font-semibold transition-all shadow-[0_0_16px_rgba(76,215,246,0.3)]"
         >
-          Explore Project
-        </a>
+          Launch Dashboard
+        </Link>
       </div>
     </div>
   );

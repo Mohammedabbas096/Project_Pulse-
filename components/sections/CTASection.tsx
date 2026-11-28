@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 
 export const CTASection: React.FC = () => {
   return (
@@ -21,13 +22,13 @@ export const CTASection: React.FC = () => {
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-space-md pt-space-xs">
-          <a
-            href="#overview"
+          <Link
+            href="/dashboard"
             className="px-space-xl py-3.5 rounded-lg bg-gradient-to-r from-inverse-primary to-secondary text-surface-container-lowest font-label-md text-label-md font-bold tracking-wide hover:opacity-95 shadow-xl transition-all flex items-center gap-space-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
           >
-            <span>Explore the Project</span>
-            <span className="material-symbols-outlined text-[18px]">arrow_upward</span>
-          </a>
+            <span>Launch Dashboard</span>
+            <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+          </Link>
           <a
             href="#problem"
             className="px-space-lg py-3.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md font-semibold transition-all shadow-sm border border-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"

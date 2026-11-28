@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Plus } from 'lucide-react';
+import { UserButton } from '@clerk/nextjs';
 
 interface AppHeaderProps {
   title: string;
@@ -52,9 +53,13 @@ export function AppHeader({ title, subtitle, onActionClick, actionLabel, actionI
 
         {/* User Session Profile Badge */}
         <div className="flex items-center gap-2.5 pl-3 border-l border-slate-800">
-          <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-semibold text-slate-200">
-            {activeUser.charAt(0)}
-          </div>
+          {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
+            <UserButton afterSignOutUrl="/" />
+          ) : (
+            <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-semibold text-slate-200">
+              {activeUser.charAt(0)}
+            </div>
+          )}
           <div className="hidden md:block text-left">
             <div className="text-xs font-medium text-slate-200 leading-tight">{activeUser}</div>
             <div className="text-[10px] text-slate-400 font-normal">Project Lead</div>

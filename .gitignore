@@ -9,6 +9,7 @@
 
 # Database files
 *.db
+*.db.backup
 *.db-journal
 *.sqlite
 *.sqlite-journal

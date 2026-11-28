@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 
 export const Hero: React.FC = () => {
   return (
@@ -44,13 +45,13 @@ export const Hero: React.FC = () => {
 
           {/* CTAs */}
           <div className="flex flex-wrap items-center gap-space-md pt-space-sm w-full sm:w-auto">
-            <a
-              href="#features"
+            <Link
+              href="/dashboard"
               className="w-full sm:w-auto px-space-lg py-3 rounded-lg bg-gradient-to-r from-inverse-primary to-secondary text-surface-container-lowest font-label-md text-label-md font-bold tracking-wide hover:opacity-95 shadow-lg transition-all flex items-center justify-center gap-space-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
             >
-              <span>Explore Project</span>
+              <span>Launch Dashboard</span>
               <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-            </a>
+            </Link>
             <a
               href="#solution"
               className="w-full sm:w-auto px-space-lg py-3 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md text-label-md font-semibold transition-all shadow-sm flex items-center justify-center gap-space-xs border border-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
