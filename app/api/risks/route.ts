@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getRisks, createRisk } from '@/lib/services/riskService';
 import { getProjectById } from '@/lib/services/projectService';
+import { getTaskForOwner } from '@/lib/services/taskService';
+import { getMilestoneForOwner } from '@/lib/services/milestoneService';
 import { getAuthUser } from '@/lib/auth';
 import { isValidId, safeErrorResponse, sanitizeString } from '@/lib/validation';
 
@@ -49,6 +51,24 @@ export async function POST(req: NextRequest) {
     const mitigationStrategy = sanitizeString(body.mitigationStrategy, 'Mitigation strategy', { maxLength: 2000 }) || '';
     const contingencyPlan = sanitizeString(body.contingencyPlan, 'Contingency plan', { maxLength: 2000 }) || '';
 
+    let verifiedTaskId: string | undefined;
+    if (isValidId(body.taskId)) {
+      const ownedTask = await getTaskForOwner(body.taskId, user.id);
+      if (!ownedTask) {
+        return NextResponse.json({ error: 'Target task not found' }, { status: 404 });
+      }
+      verifiedTaskId = ownedTask.id;
+    }
+
+    let verifiedMilestoneId: string | undefined;
+    if (isValidId(body.milestoneId)) {
+      const ownedMilestone = await getMilestoneForOwner(body.milestoneId, user.id);
+      if (!ownedMilestone) {
+        return NextResponse.json({ error: 'Target milestone not found' }, { status: 404 });
+      }
+      verifiedMilestoneId = ownedMilestone.id;
+    }
+
     const newRisk = await createRisk({
       projectId: body.projectId,
       title,
@@ -60,8 +80,8 @@ export async function POST(req: NextRequest) {
       status,
       mitigationStrategy,
       contingencyPlan,
-      taskId: isValidId(body.taskId) ? body.taskId : undefined,
-      milestoneId: isValidId(body.milestoneId) ? body.milestoneId : undefined,
+      taskId: verifiedTaskId,
+      milestoneId: verifiedMilestoneId,
     });
 
     return NextResponse.json(newRisk, { status: 201 });

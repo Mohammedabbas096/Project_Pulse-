@@ -15,19 +15,20 @@
 - Neon Free Tier retains a **24-hour Point-in-Time Restore (PITR)** history window.
 - Any accidental deletion or bad migration within the last 24 hours can be recovered instantaneously by creating a **Neon Branch** from a specific timestamp without touching the primary `main` branch.
 
-### Layer 2: Automated Daily `pg_dump` via GitHub Actions
+### Layer 2: Automated Daily Encrypted `pg_dump` via GitHub Actions
 - Workflow: `.github/workflows/db-backup.yml`
 - **Schedule**: Runs daily at `03:00 UTC` (plus manual `workflow_dispatch`).
+- **Encryption**: Every `pg_dump` file is encrypted with **AES-256 (`gpg --symmetric --cipher-algo AES256`)** before upload, and the unencrypted `.dump` file is deleted immediately.
 - **Security**:
-  - Uses `${{ secrets.DATABASE_URL_UNPOOLED }}` stored in **GitHub Repository Secrets** (never committed or logged).
-  - Backups are stored as **private GitHub Actions artifacts** (accessible only to authenticated repository collaborators).
+  - Uses `${{ secrets.DATABASE_URL_UNPOOLED }}` and `${{ secrets.BACKUP_ENCRYPTION_KEY }}` stored in **GitHub Repository Secrets** (never committed or logged).
+  - Encrypted `.dump.gpg` backups are stored as **private GitHub Actions artifacts** (accessible only to authenticated repository collaborators).
 - **Retention Policy**: `retention-days: 14` (14 daily snapshots).
 
-#### Required GitHub Secret Setup
+#### Required GitHub Secrets Setup
 1. Open **GitHub Repository** $\rightarrow$ **Settings** $\rightarrow$ **Secrets and variables** $\rightarrow$ **Actions**.
-2. Click **New repository secret**:
-   - **Name**: `DATABASE_URL_UNPOOLED`
-   - **Value**: Neon unpooled PostgreSQL connection string (`postgresql://...?sslmode=require`).
+2. Add two repository secrets:
+   - **`DATABASE_URL_UNPOOLED`**: Neon unpooled PostgreSQL connection string (`postgresql://...?sslmode=require`).
+   - **`BACKUP_ENCRYPTION_KEY`**: Strong random passphrase used to AES-256 encrypt/decrypt backup artifacts.
 
 ---
 
@@ -44,9 +45,13 @@
 5. Once verified, promote the recovered branch or export the missing rows back to production.
 
 ### Option B: Restoration from GitHub Actions `pg_dump` Artifact (Up to 14 Days)
-1. Download the `.dump` artifact from **GitHub Actions** $\rightarrow$ **Database Backup**.
-2. Create a **new isolated Neon branch** (e.g., `recovery-test`) to test restoration safely.
-3. Restore into the isolated branch using PostgreSQL 16+ `pg_restore`:
+1. Download the `.dump.gpg` artifact from **GitHub Actions** $\rightarrow$ **Daily Neon PostgreSQL Backup**.
+2. Decrypt the archive locally using your `BACKUP_ENCRYPTION_KEY`:
+   ```bash
+   gpg --decrypt --output projectpulse-backup.dump projectpulse-backup-YYYYMMDD-HHMMSS.dump.gpg
+   ```
+3. Create a **new isolated Neon branch** (e.g., `recovery-test`) to test restoration safely.
+4. Restore into the isolated branch using PostgreSQL 16+ `pg_restore`:
    ```bash
    pg_restore \
      --clean \
@@ -54,8 +59,14 @@
      --no-owner \
      --no-privileges \
      --dbname="$RECOVERY_DATABASE_URL_UNPOOLED" \
-     projectpulse-backup-YYYYMMDD.dump
+     projectpulse-backup.dump
    ```
+
+---
+
+## 5. Production Rate Limiting Note
+- The AI endpoint (`POST /api/ai/analyze`) enforces per-user rate limits (**5 requests/minute**, **30 requests/hour**) using an in-memory sliding window (`lib/rateLimit.ts`).
+- Because Vercel Serverless Functions scale horizontally, these limits are **per warm instance** and not globally shared across all concurrent instances. If global enforcement is needed later, swap the store in `lib/rateLimit.ts` for a distributed store (e.g., Upstash Redis).
 4. Verify table row counts and integrity:
    ```bash
    psql "$RECOVERY_DATABASE_URL_UNPOOLED" -c '

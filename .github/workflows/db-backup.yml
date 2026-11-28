@@ -11,37 +11,56 @@ permissions:
 
 jobs:
   backup:
-    name: Export PostgreSQL Snapshot
+    name: Export & Encrypt PostgreSQL Snapshot
     runs-on: ubuntu-latest
 
     steps:
-      - name: Verify DATABASE_URL_UNPOOLED secret is configured
+      - name: Verify required GitHub Secrets are configured
         run: |
           if [ -z "${{ secrets.DATABASE_URL_UNPOOLED }}" ]; then
-            echo "DATABASE_URL_UNPOOLED secret is not set. Skipping backup."
+            echo "DATABASE_URL_UNPOOLED secret is not set."
+            exit 1
+          fi
+          if [ -z "${{ secrets.BACKUP_ENCRYPTION_KEY }}" ]; then
+            echo "BACKUP_ENCRYPTION_KEY secret is not set."
             exit 1
           fi
 
-      - name: Install PostgreSQL client tools
+      - name: Install PostgreSQL client and GnuPG
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client
+          sudo apt-get install -y postgresql-client gnupg
 
-      - name: Create pg_dump custom-format backup
+      - name: Create encrypted pg_dump backup
         env:
           DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
         run: |
-          BACKUP_FILE="projectpulse-backup-$(date -u +%Y%m%d-%H%M%S).dump"
+          TIMESTAMP=$(date -u +%Y%m%d-%H%M%S)
+          DUMP_FILE="projectpulse-backup-${TIMESTAMP}.dump"
+          ENC_FILE="${DUMP_FILE}.gpg"
+
           pg_dump "$DATABASE_URL_UNPOOLED" \
             --format=custom \
             --no-owner \
             --no-privileges \
-            --file="$BACKUP_FILE"
-          echo "BACKUP_FILE=$BACKUP_FILE" >> $GITHUB_ENV
+            --file="$DUMP_FILE"
 
-      - name: Upload private backup artifact (14-day retention)
+          printf '%s' "$BACKUP_ENCRYPTION_KEY" | gpg \
+            --batch \
+            --yes \
+            --passphrase-fd 0 \
+            --symmetric \
+            --cipher-algo AES256 \
+            --output "$ENC_FILE" \
+            "$DUMP_FILE"
+
+          rm -f "$DUMP_FILE"
+          echo "ENC_FILE=$ENC_FILE" >> $GITHUB_ENV
+
+      - name: Upload encrypted backup artifact (14-day retention)
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.BACKUP_FILE }}
-          path: ${{ env.BACKUP_FILE }}
+          name: ${{ env.ENC_FILE }}
+          path: ${{ env.ENC_FILE }}
           retention-days: 14
